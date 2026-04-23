@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TwinMind — Live Suggestions</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;font-size:14px;overflow:hidden}
+:root{
+  --bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;
+  --text:#e6edf3;--muted:#8b949e;
+  --blue:#58a6ff;--purple:#bc8cff;--green:#3fb950;--yellow:#d29922;--teal:#39c5cf;--red:#f85149;
+  --r:8px;
+}
+/* TOPBAR */
+.topbar{height:48px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:10px;position:fixed;top:0;left:0;right:0;z-index:100}
+.logo{font-weight:700;font-size:15px;letter-spacing:-.3px}.logo span{color:var(--blue)}
+.spacer{flex:1}
+.tbtn{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:var(--r);font-size:12px;cursor:pointer;transition:border-color .15s;white-space:nowrap}
+.tbtn:hover{border-color:var(--blue)}.tbtn.pri{background:var(--blue);color:#000;border-color:var(--blue);font-weight:600}
+/* LAYOUT */
+.app{display:grid;grid-template-columns:1fr 1fr 1fr;height:calc(100vh - 72px);margin-top:48px;margin-bottom:24px}
+.col{display:flex;flex-direction:column;border-right:1px solid var(--border);overflow:hidden;min-height:0}
+.col:last-child{border-right:none}
+.col-head{padding:10px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface);flex-shrink:0}
+.col-title{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:600}
+.col-body{flex:1;overflow-y:auto;padding:16px;min-height:0}
+.col-body::-webkit-scrollbar{width:4px}.col-body::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.col-foot{border-top:1px solid var(--border);padding:12px;flex-shrink:0}
+/* MIC */
+.mic-row{display:flex;align-items:center;gap:12px}
+.mic-btn{width:44px;height:44px;border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:18px;transition:all .2s;flex-shrink:0}
+.mic-btn.idle{background:var(--surface2);border:1px solid var(--border);color:var(--muted)}
+.mic-btn.idle:hover{border-color:var(--blue);color:var(--blue)}
+.mic-btn.rec{background:var(--red);color:#fff;animation:pulseRec 1.5s infinite}
+@keyframes pulseRec{0%,100%{box-shadow:0 0 0 0 rgba(248,81,73,.4)}50%{box-shadow:0 0 0 8px rgba(248,81,73,0)}}
+.mic-info{font-size:12px;color:var(--muted);line-height:1.5}
+.mic-info .active{color:var(--green)}
+/* TRANSCRIPT */
+.t-chunk{margin-bottom:14px;animation:fadein .3s ease-out}
+.t-meta{font-size:11px;color:var(--muted);margin-bottom:4px}
+.t-text{line-height:1.65;color:#cdd9e5;font-size:13.5px}
+@keyframes fadein{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+/* SUGGESTIONS */
+.sug-batch{margin-bottom:20px;animation:fadein .3s ease-out}
+.batch-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.batch-lbl::after{content:'';flex:1;height:1px;background:var(--border)}
+.sug-card{border:1px solid var(--border);border-left:3px solid transparent;border-radius:var(--r);padding:11px 12px;margin-bottom:8px;cursor:pointer;transition:all .15s;background:var(--surface2)}
+.sug-card:hover{transform:translateY(-1px);background:#1f2937}
+.sug-card.old{opacity:.45}.sug-card.old:hover{opacity:.75}
+.sug-card.clicked{opacity:.7}
+.sug-type{display:inline-flex;align-items:center;gap:4px;font-size:10px;text-transform:uppercase;letter-spacing:.8px;font-weight:600;padding:2px 7px;border-radius:20px;margin-bottom:7px}
+.ta{background:rgba(63,185,80,.12);color:var(--green)}
+.tf{background:rgba(210,153,34,.12);color:var(--yellow)}
+.tt{background:rgba(188,140,255,.12);color:var(--purple)}
+.tq{background:rgba(88,166,255,.12);color:var(--blue)}
+.tc{background:rgba(57,197,207,.12);color:var(--teal)}
+.sug-card.a-ANSWER{border-left-color:var(--green)}
+.sug-card.a-FACT_CHECK{border-left-color:var(--yellow)}
+.sug-card.a-TALKING_POINT{border-left-color:var(--purple)}
+.sug-card.a-QUESTION_TO_ASK{border-left-color:var(--blue)}
+.sug-card.a-CLARIFICATION{border-left-color:var(--teal)}
+.sug-preview{font-size:13px;line-height:1.55;color:var(--text)}
+/* refresh btn */
+.ref-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 13px;border-radius:var(--r);font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:border-color .15s}
+.ref-btn:hover{border-color:var(--blue)}.ref-btn:disabled{opacity:.4;cursor:not-allowed}
+.ref-btn .ico{display:inline-block}.ref-btn.loading .ico{animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* CHAT */
+.chat-msgs{display:flex;flex-direction:column;gap:14px}
+.cmsg{animation:fadein .25s ease-out}
+.cmsg .crole{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin-bottom:5px}
+.cmsg .cbubble{padding:11px 13px;border-radius:var(--r);font-size:13px;line-height:1.6;border:1px solid var(--border);background:var(--surface2)}
+.cmsg.user .cbubble{background:rgba(88,166,255,.07);border-color:rgba(88,166,255,.25)}
+.cmsg .csrc{font-size:10px;color:var(--muted);font-style:italic;margin-bottom:3px}
+.cbubble h3,.cbubble h4{margin:8px 0 4px;font-size:13px}
+.cbubble ul{padding-left:18px;margin:6px 0}
+.cbubble li{margin:3px 0}
+.cbubble code{background:var(--surface);padding:1px 5px;border-radius:3px;font-family:monospace;font-size:12px}
+.cbubble strong{color:#fff}
+.typing{display:flex;gap:4px;padding:4px 0}
+.typing span{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:type 1.2s infinite}
+.typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
+@keyframes type{0%,60%,100%{opacity:.25}30%{opacity:1}}
+.chat-inp-row{display:flex;gap:8px}
+.chat-inp{flex:1;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:9px 11px;border-radius:var(--r);font-size:13px;resize:none;font-family:inherit;transition:border-color .15s;line-height:1.4}
+.chat-inp:focus{outline:none;border-color:var(--blue)}
+.chat-send{background:var(--blue);color:#000;border:none;padding:9px 14px;border-radius:var(--r);cursor:pointer;font-size:13px;font-weight:600;align-self:flex-end}
+.chat-send:hover{background:#79c0ff}.chat-send:disabled{opacity:.4;cursor:not-allowed}
+/* EMPTY */
+.empty{text-align:center;padding:40px 20px;color:var(--muted);font-size:13px;line-height:1.9}
+.empty-ico{font-size:30px;margin-bottom:10px}
+/* STATUS BAR */
+.sbar{height:24px;background:var(--surface);border-top:1px solid var(--border);display:flex;align-items:center;gap:16px;padding:0 16px;font-size:11px;color:var(--muted);position:fixed;bottom:0;left:0;right:0;z-index:100}
+.sdot{width:5px;height:5px;border-radius:50%;display:inline-block;margin-right:4px}
+.dg{background:var(--muted)}.dgreen{background:var(--green)}.dyellow{background:var(--yellow)}.dred{background:var(--red)}
+/* MODAL */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:1000;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.overlay.hidden{display:none}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:12px;width:660px;max-width:calc(100vw - 32px);max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-hd{padding:18px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-hd h2{font-size:15px;font-weight:600}
+.modal-x{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:2px 6px}
+.modal-x:hover{color:var(--text)}
+.modal-bd{padding:22px;overflow-y:auto;flex:1}
+.modal-ft{padding:14px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+.sec-lbl{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);border-bottom:1px solid var(--border);padding-bottom:7px;margin-bottom:14px;margin-top:20px}
+.sec-lbl:first-child{margin-top:0}
+.field{margin-bottom:16px}
+.field label{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin-bottom:5px}
+.field .desc{font-size:12px;color:var(--muted);margin-bottom:7px;line-height:1.5}
+.field input,.field textarea{width:100%;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 11px;border-radius:var(--r);font-size:13px;font-family:inherit;transition:border-color .15s}
+.field input:focus,.field textarea:focus{outline:none;border-color:var(--blue)}
+.field textarea{resize:vertical;min-height:90px;line-height:1.5;font-size:12px}
+.field input[type=password]{font-family:monospace;letter-spacing:.08em}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* TOAST */
+.toast{position:fixed;bottom:36px;right:16px;z-index:2000;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:11px 15px;font-size:13px;max-width:300px;box-shadow:0 8px 30px rgba(0,0,0,.5);animation:slideIn .25s ease-out;display:flex;align-items:flex-start;gap:8px;line-height:1.4}
+.toast.error{border-color:var(--red)}.toast.success{border-color:var(--green)}
+@keyframes slideIn{from{opacity:0;transform:translateX(16px)}}
+/* SKELETON */
+.skel{background:linear-gradient(90deg,var(--surface2) 25%,var(--surface) 50%,var(--surface2) 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;height:11px;border-radius:3px;margin-bottom:7px}
+.skel.wide{width:90%}.skel.mid{width:70%}.skel.short{width:40%}
+@keyframes shimmer{0%{background-position:200%}100%{background-position:-200%}}
+</style>
+</head>
+<body>
+
+<!-- ── SETTINGS MODAL ── -->
+<div class="overlay hidden" id="settingsModal">
+ <div class="modal">
+  <div class="modal-hd">
+   <h2>⚙️ Settings</h2>
+   <button class="modal-x" id="modalClose">✕</button>
+  </div>
+  <div class="modal-bd">
+   <div class="sec-lbl">API</div>
+   <div class="field">
+    <label>Groq API Key</label>
+    <div class="desc">Get yours at <a href="https://console.groq.com" target="_blank" style="color:var(--blue)">console.groq.com</a>. Stored only in your browser's localStorage.</div>
+    <input type="password" id="s_key" placeholder="gsk_…" autocomplete="off"/>
+   </div>
+
+   <div class="sec-lbl">Models</div>
+   <div class="frow">
+    <div class="field">
+     <label>LLM (suggestions + chat)</label>
+     <input id="s_llm" value="meta-llama/llama-4-maverick-17b-128e-instruct"/>
+    </div>
+    <div class="field">
+     <label>Transcription</label>
+     <input id="s_whisper" value="whisper-large-v3"/>
+    </div>
+   </div>
+
+   <div class="sec-lbl">Timing &amp; Context</div>
+   <div class="frow">
+    <div class="field">
+     <label>Chunk duration (seconds)</label>
+     <div class="desc">How often to transcribe + refresh suggestions.</div>
+     <input type="number" id="s_dur" value="30" min="10" max="120"/>
+    </div>
+    <div class="field">
+     <label>Suggestion context (chunks)</label>
+     <div class="desc">Recent chunks fed to the suggestions prompt.</div>
+     <input type="number" id="s_sugCtx" value="3" min="1" max="15"/>
+    </div>
+   </div>
+   <div class="frow">
+    <div class="field">
+     <label>Chat context (chunks)</label>
+     <div class="desc">Transcript chunks sent with each chat message.</div>
+     <input type="number" id="s_chatCtx" value="10" min="1" max="30"/>
+    </div>
+    <div class="field">
+     <label>Max suggestion tokens</label>
+     <input type="number" id="s_sugTok" value="900" min="300" max="3000"/>
+    </div>
+   </div>
+
+   <div class="sec-lbl">Prompts</div>
+   <div class="field">
+    <label>Live Suggestions System Prompt</label>
+    <div class="desc">Placeholders: <code>{fullTranscript}</code> <code>{recentTranscript}</code> <code>{recentSuggestions}</code></div>
+    <textarea id="s_sugPmt" rows="14"></textarea>
+   </div>
+   <div class="field">
+    <label>Chat System Prompt</label>
+    <div class="desc">Placeholder: <code>{fullTranscript}</code></div>
+    <textarea id="s_chatPmt" rows="8"></textarea>
+   </div>
+  </div>
+  <div class="modal-ft">
+   <button class="tbtn" id="resetBtn">Reset to defaults</button>
+   <button class="tbtn pri" id="saveBtn">Save</button>
+  </div>
+ </div>
+</div>
+
+<!-- ── TOP BAR ── -->
+<div class="topbar">
+ <div class="logo">Twin<span>Mind</span></div>
+ <span style="font-size:12px;color:var(--muted)">Live Suggestions</span>
+ <div class="spacer"></div>
+ <button class="tbtn" id="exportBtn">⬇ Export</button>
+ <button class="tbtn" id="settingsBtn">⚙ Settings</button>
+</div>
+
+<!-- ── MAIN 3 COLUMNS ── -->
+<div class="app">
+
+ <!-- LEFT: Transcript -->
+ <div class="col">
+  <div class="col-head">
+   <span class="col-title">Transcript</span>
+   <span style="font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums" id="sesTimer">00:00</span>
+  </div>
+  <div class="col-body" id="transcriptBody">
+   <div class="empty" id="tEmpty">
+    <div class="empty-ico">🎙️</div>
+    Press <strong>Start recording</strong> below.<br>
+    Transcript chunks arrive every ~30 s.
+   </div>
+  </div>
+  <div class="col-foot">
+   <div class="mic-row">
+    <button class="mic-btn idle" id="micBtn" title="Start / stop recording">🎙</button>
+    <div class="mic-info">
+     <div id="micTxt">Click to start recording</div>
+     <div id="chunkTxt" style="display:none;color:var(--muted)"></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <!-- MIDDLE: Suggestions -->
+ <div class="col">
+  <div class="col-head">
+   <span class="col-title">Live Suggestions</span>
+   <span style="font-size:11px;color:var(--muted)" id="batchLbl">0 batches</span>
+  </div>
+  <div class="col-body" id="sugBody">
+   <div class="empty" id="sEmpty">
+    <div class="empty-ico">💡</div>
+    3 suggestions refresh every chunk.<br>
+    Types adapt to what's happening in the conversation.
+   </div>
+  </div>
+  <div class="col-foot">
+   <button class="ref-btn" id="refBtn" disabled>
+    <span class="ico">↻</span> Refresh now
+   </button>
+  </div>
+ </div>
+
+ <!-- RIGHT: Chat -->
+ <div class="col">
+  <div class="col-head">
+   <span class="col-title">Chat</span>
+   <span style="font-size:11px;color:var(--muted)">session only · no persistence</span>
+  </div>
+  <div class="col-body" id="chatBody">
+   <div class="empty" id="cEmpty">
+    <div class="empty-ico">💬</div>
+    Click any suggestion for a detailed answer,<br>or type a question below.
+   </div>
+  </div>
+  <div class="col-foot">
+   <div class="chat-inp-row">
+    <textarea class="chat-inp" id="chatInp" rows="2" placeholder="Ask anything about the conversation…"></textarea>
+    <button class="chat-send" id="chatSend">Send</button>
+   </div>
+  </div>
+ </div>
+
+</div>
+
+<!-- ── STATUS BAR ── -->
+<div class="sbar">
+ <span><span class="sdot dg" id="micDot"></span><span id="micStat">Mic: idle</span></span>
+ <span><span class="sdot dg" id="apiDot"></span><span id="apiStat">API: —</span></span>
+ <span id="chunksStat">Chunks: 0</span>
+ <span id="batchStat">Batches: 0</span>
+ <span class="spacer"></span>
+ <span>TwinMind · Groq Whisper + LLM</span>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+// DEFAULTS
+// ═══════════════════════════════════════════════
+const SUG_PROMPT_DEFAULT = `You are a real-time AI meeting assistant. Your job is to generate exactly 3 suggestions that help the listener RIGHT NOW.
+
+FULL TRANSCRIPT (overall context):
+{fullTranscript}
+
+RECENT TRANSCRIPT (last few minutes — weight this most heavily):
+{recentTranscript}
+
+RECENTLY SHOWN SUGGESTIONS (do not repeat these):
+{recentSuggestions}
+
+---
+INSTRUCTIONS:
+
+First, silently assess what is happening at this exact conversational moment:
+- Was a direct question asked but left unanswered? → ANSWER it
+- Was a factual claim made that could be wrong or needs support? → FACT_CHECK it
+- Is the conversation losing steam or going in circles? → offer a TALKING_POINT
+- Is there an obvious follow-up the speaker hasn't asked yet? → suggest a QUESTION_TO_ASK
+- Was a jargon term, acronym, or ambiguous concept used? → offer a CLARIFICATION
+
+Pick the 3 types that make most sense for THIS moment. Don't always use one of each — if two questions were just asked, surface two ANSWERs. Use judgment.
+
+Rules for quality:
+- Each preview must be standalone-useful: a reader should get real value without clicking.
+- Each detail must go substantially deeper — add specifics, numbers, examples, caveats, or alternative angles that couldn't fit in the preview.
+- Be concrete and specific to what was actually said. Generic suggestions are worthless.
+- Avoid repeating anything from the "recently shown" list above.
+
+Respond ONLY with a valid JSON array. No markdown fences, no commentary:
+[
+  {
+    "type": "ANSWER" | "FACT_CHECK" | "TALKING_POINT" | "QUESTION_TO_ASK" | "CLARIFICATION",
+    "preview": "Short (1–2 sentence) standalone-useful text.",
+    "detail": "Deeper explanation (3–6 sentences). Specific, concrete, actionable."
+  }
+]`;
+
+const CHAT_PROMPT_DEFAULT = `You are a knowledgeable meeting assistant with access to the full conversation transcript. Answer the user's question helpfully and concisely.
+
+TRANSCRIPT CONTEXT:
+{fullTranscript}
+
+Guidelines:
+- Be specific. Reference what was actually said when relevant.
+- If the question goes beyond the transcript, answer from general knowledge and note it.
+- Use bullet points for lists. Keep prose tight.
+- Avoid filler phrases like "Great question!" or "Certainly!".`;
+
+const DEFAULTS = {
+  llm: 'meta-llama/llama-4-maverick-17b-128e-instruct',
+  whisper: 'whisper-large-v3',
+  chunkDur: 30,
+  sugCtx: 3,
+  chatCtx: 10,
+  sugTok: 900,
+  sugPmt: SUG_PROMPT_DEFAULT,
+  chatPmt: CHAT_PROMPT_DEFAULT,
+};
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+const S = {
+  apiKey: '',
+  cfg: { ...DEFAULTS },
+  recording: false,
+  sesStart: null,
+  transcript: [],        // [{timestamp, text}]
+  batches: [],           // [{timestamp, suggestions}]
+  chat: [],              // [{timestamp, role, content, src?}]
+  recentSugPreviews: [], // for dedup
+  stream: null,
+  recorder: null,
+  chunkTimeout: null,
+  sesInterval: null,
+  chatBusy: false,
+};
+
+// ═══════════════════════════════════════════════
+// PERSISTENCE
+// ═══════════════════════════════════════════════
+function loadSaved() {
+  try {
+    const d = JSON.parse(localStorage.getItem('tm2') || '{}');
+    S.apiKey = d.apiKey || '';
+    S.cfg = { ...DEFAULTS, ...(d.cfg || {}) };
+  } catch { S.cfg = { ...DEFAULTS }; }
+}
+function persist() {
+  localStorage.setItem('tm2', JSON.stringify({ apiKey: S.apiKey, cfg: S.cfg }));
+}
+
+// ═══════════════════════════════════════════════
+// SETTINGS MODAL
+// ═══════════════════════════════════════════════
+function openSettings() {
+  g('s_key').value = S.apiKey;
+  g('s_llm').value = S.cfg.llm;
+  g('s_whisper').value = S.cfg.whisper;
+  g('s_dur').value = S.cfg.chunkDur;
+  g('s_sugCtx').value = S.cfg.sugCtx;
+  g('s_chatCtx').value = S.cfg.chatCtx;
+  g('s_sugTok').value = S.cfg.sugTok;
+  g('s_sugPmt').value = S.cfg.sugPmt;
+  g('s_chatPmt').value = S.cfg.chatPmt;
+  g('settingsModal').classList.remove('hidden');
+}
+function closeSettings() { g('settingsModal').classList.add('hidden'); }
+
+function readForm() {
+  S.apiKey = g('s_key').value.trim();
+  S.cfg.llm = g('s_llm').value.trim();
+  S.cfg.whisper = g('s_whisper').value.trim();
+  S.cfg.chunkDur = parseInt(g('s_dur').value) || 30;
+  S.cfg.sugCtx = parseInt(g('s_sugCtx').value) || 3;
+  S.cfg.chatCtx = parseInt(g('s_chatCtx').value) || 10;
+  S.cfg.sugTok = parseInt(g('s_sugTok').value) || 900;
+  S.cfg.sugPmt = g('s_sugPmt').value;
+  S.cfg.chatPmt = g('s_chatPmt').value;
+}
+
+g('settingsBtn').onclick = openSettings;
+g('modalClose').onclick = closeSettings;
+g('settingsModal').onclick = e => { if (e.target === g('settingsModal')) closeSettings(); };
+g('resetBtn').onclick = () => { S.cfg = { ...DEFAULTS }; openSettings(); };
+g('saveBtn').onclick = () => { readForm(); persist(); closeSettings(); updateApiStatus(); toast('Settings saved ✓', 'success'); };
+
+// ═══════════════════════════════════════════════
+// RECORDING
+// ═══════════════════════════════════════════════
+g('micBtn').onclick = toggleRec;
+
+async function toggleRec() {
+  if (!S.apiKey) { openSettings(); toast('Enter your Groq API key first', 'error'); return; }
+  S.recording ? stopRec() : await startRec();
+}
+
+async function startRec() {
+  try {
+    S.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch(e) {
+    toast('Mic access denied: ' + e.message, 'error'); return;
+  }
+  S.recording = true;
+  S.sesStart = S.sesStart || Date.now();
+  if (!S.sesInterval) S.sesInterval = setInterval(tickTimer, 1000);
+  setMicUI(true);
+  g('refBtn').disabled = false;
+  scheduleChunk();
+}
+
+function stopRec() {
+  S.recording = false;
+  clearTimeout(S.chunkTimeout);
+  if (S.recorder?.state !== 'inactive') S.recorder?.stop();
+  setTimeout(() => { S.stream?.getTracks().forEach(t => t.stop()); S.stream = null; }, 400);
+  setMicUI(false);
+}
+
+function setMicUI(on) {
+  const btn = g('micBtn');
+  btn.className = 'mic-btn ' + (on ? 'rec' : 'idle');
+  btn.textContent = on ? '⏹' : '🎙';
+  g('micTxt').textContent = on ? 'Recording…' : 'Recording stopped';
+  g('micTxt').className = on ? 'active' : '';
+  g('chunkTxt').style.display = on ? '' : 'none';
+  g('micDot').className = 'sdot ' + (on ? 'dred' : 'dg');
+  g('micStat').textContent = 'Mic: ' + (on ? 'recording' : 'idle');
+}
+
+function scheduleChunk() {
+  const dur = (S.cfg.chunkDur || 30) * 1000;
+  let remaining = Math.ceil(dur / 1000);
+  const iv = setInterval(() => {
+    if (!S.recording) { clearInterval(iv); return; }
+    remaining--;
+    g('chunkTxt').textContent = `next chunk in ${remaining}s`;
+    if (remaining <= 0) clearInterval(iv);
+  }, 1000);
+  S.chunkTimeout = setTimeout(async () => {
+    clearInterval(iv);
+    if (!S.recording) return;
+    await processChunk();
+    if (S.recording) scheduleChunk();
+  }, dur);
+}
+
+async function processChunk() {
+  const blob = await captureAudio(S.cfg.chunkDur * 1000);
+  if (!blob) return;
+  setApiStat('transcribing…', 'yellow');
+  const text = await transcribe(blob);
+  if (text?.trim()) {
+    appendTranscript(text.trim());
+    setApiStat('generating suggestions…', 'yellow');
+    await generateSuggestions();
+  }
+  setApiStat('idle', 'green');
+}
+
+function captureAudio(ms) {
+  return new Promise(resolve => {
+    if (!S.stream) { resolve(null); return; }
+    const chunks = [];
+    const mime = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4']
+      .find(t => MediaRecorder.isTypeSupported(t)) || '';
+    try { S.recorder = new MediaRecorder(S.stream, mime ? { mimeType: mime } : {}); }
+    catch { S.recorder = new MediaRecorder(S.stream); }
+    S.recorder.ondataavailable = e => e.data.size > 0 && chunks.push(e.data);
+    S.recorder.onstop = () => resolve(new Blob(chunks, { type: S.recorder.mimeType || 'audio/webm' }));
+    S.recorder.start();
+    setTimeout(() => S.recorder.state !== 'inactive' && S.recorder.stop(), ms);
+  });
+}
+
+// ═══════════════════════════════════════════════
+// WHISPER
+// ═══════════════════════════════════════════════
+async function transcribe(blob) {
+  const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'mp4' : 'webm';
+  const fd = new FormData();
+  fd.append('file', blob, `audio.${ext}`);
+  fd.append('model', S.cfg.whisper);
+  fd.append('response_format', 'json');
+  fd.append('language', 'en');
+  try {
+    const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${S.apiKey}` },
+      body: fd,
+    });
+    if (!r.ok) { const e = await r.json().catch(()=>{}); throw new Error(e?.error?.message || `HTTP ${r.status}`); }
+    return (await r.json()).text || '';
+  } catch(e) {
+    toast('Transcription error: ' + e.message, 'error');
+    setApiStat('error', 'red');
+    return '';
+  }
+}
+
+// ═══════════════════════════════════════════════
+// SUGGESTIONS
+// ═══════════════════════════════════════════════
+g('refBtn').onclick = async () => {
+  if (!S.apiKey) { openSettings(); return; }
+  if (!S.transcript.length) { toast('Start recording first', 'error'); return; }
+  g('refBtn').classList.add('loading');
+  g('refBtn').disabled = true;
+  await generateSuggestions();
+  g('refBtn').classList.remove('loading');
+  g('refBtn').disabled = false;
+};
+
+async function generateSuggestions() {
+  if (!S.transcript.length) return;
+  showSugSkeleton();
+
+  const recent = S.transcript.slice(-S.cfg.sugCtx).map(c => c.text).join('\n\n');
+  const full = S.transcript.map(c => c.text).join('\n\n');
+  const dedup = S.recentSugPreviews.slice(-9).join('\n') || '(none yet)';
+
+  const prompt = S.cfg.sugPmt
+    .replace('{fullTranscript}', full)
+    .replace('{recentTranscript}', recent)
+    .replace('{recentSuggestions}', dedup);
+
+  try {
+    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${S.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: S.cfg.llm,
+        max_tokens: S.cfg.sugTok,
+        temperature: 0.72,
+        messages: [
+          { role: 'system', content: prompt },
+          { role: 'user', content: 'Generate 3 suggestions now based on the current moment.' },
+        ],
+      }),
+    });
+    if (!r.ok) { const e = await r.json().catch(()=>{}); throw new Error(e?.error?.message || `HTTP ${r.status}`); }
+    const raw = (await r.json()).choices?.[0]?.message?.content || '[]';
+    const sugs = parseSugs(raw);
+    removeSugSkeleton();
+    if (sugs.length) renderBatch(sugs);
+  } catch(e) {
+    removeSugSkeleton();
+    toast('Suggestions error: ' + e.message, 'error');
+    setApiStat('error', 'red');
+  }
+}
+
+function parseSugs(raw) {
+  const cleaned = raw.replace(/```json\s*/gi,'').replace(/```\s*/g,'').trim();
+  const m = cleaned.match(/\[[\s\S]*\]/);
+  if (!m) return [];
+  try {
+    return JSON.parse(m[0])
+      .filter(s => s.type && s.preview && s.detail)
+      .slice(0, 3);
+  } catch { return []; }
+}
+
+const TYPE_META = {
+  ANSWER:          { cls:'ta', icon:'✓', label:'Answer' },
+  FACT_CHECK:      { cls:'tf', icon:'⚡', label:'Fact-check' },
+  TALKING_POINT:   { cls:'tt', icon:'◈', label:'Talking point' },
+  QUESTION_TO_ASK: { cls:'tq', icon:'?', label:'Question to ask' },
+  CLARIFICATION:   { cls:'tc', icon:'◎', label:'Clarification' },
+};
+
+let skelEl = null;
+function showSugSkeleton() {
+  removeSugSkeleton();
+  remove('sEmpty');
+  skelEl = el('div','sug-batch');
+  skelEl.innerHTML = `<div class="batch-lbl">generating…</div>
+    <div class="sug-card"><div class="skel wide"></div><div class="skel mid"></div><div class="skel short"></div></div>
+    <div class="sug-card"><div class="skel wide"></div><div class="skel mid"></div></div>
+    <div class="sug-card"><div class="skel wide"></div><div class="skel mid"></div><div class="skel short"></div></div>`;
+  g('sugBody').prepend(skelEl);
+}
+function removeSugSkeleton() { skelEl?.remove(); skelEl = null; }
+
+function renderBatch(sugs) {
+  const ts = new Date().toISOString();
+  S.batches.push({ timestamp: ts, suggestions: sugs });
+  sugs.forEach(s => S.recentSugPreviews.push(s.preview));
+
+  // Fade old cards
+  g('sugBody').querySelectorAll('.sug-card').forEach(c => c.classList.add('old'));
+
+  const batch = el('div','sug-batch');
+  const time = fmtTime(ts);
+  batch.innerHTML = `<div class="batch-lbl">${time} · batch ${S.batches.length}</div>`;
+
+  sugs.forEach(sug => {
+    const m = TYPE_META[sug.type] || { cls:'tq', icon:'?', label: sug.type };
+    const card = el('div', `sug-card a-${sug.type}`);
+    card.innerHTML = `<span class="sug-type ${m.cls}">${m.icon} ${m.label}</span><div class="sug-preview">${esc(sug.preview)}</div>`;
+    card.onclick = () => {
+      document.querySelectorAll('.sug-card.active').forEach(c => c.classList.remove('active'));
+      card.classList.add('active','clicked');
+      chat({
+        display: sug.preview,
+        apiPrompt: `Regarding this ${m.label.toLowerCase()} from the meeting:\n\n"${sug.preview}"\n\nPlease expand with more detail, specific facts, actionable guidance, or relevant context from the conversation.`,
+        src: `${m.icon} ${m.label}: ${sug.preview.slice(0,70)}`,
+      });
+    };
+    batch.appendChild(card);
+  });
+
+  g('sugBody').prepend(batch);
+  g('sugBody').scrollTop = 0;
+  g('batchLbl').textContent = `${S.batches.length} batch${S.batches.length===1?'':'es'}`;
+  g('batchStat').textContent = `Batches: ${S.batches.length}`;
+}
+
+// ═══════════════════════════════════════════════
+// CHAT
+// ═══════════════════════════════════════════════
+g('chatSend').onclick = () => chatFromInput();
+g('chatInp').onkeydown = e => { if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); chatFromInput(); } };
+
+function chatFromInput() {
+  const v = g('chatInp').value.trim();
+  if (!v) return;
+  g('chatInp').value = '';
+  chat({ display: v, apiPrompt: v });
+}
+
+async function chat({ display, apiPrompt, src }) {
+  if (!S.apiKey) { openSettings(); toast('Enter your Groq API key first', 'error'); return; }
+  if (S.chatBusy) return;
+  S.chatBusy = true;
+  g('chatSend').disabled = true;
+
+  const ts = new Date().toISOString();
+  addChatMsg({ timestamp: ts, role: 'user', content: display, src });
+
+  const ctxChunks = S.transcript.slice(-S.cfg.chatCtx);
+  const transcript = ctxChunks.map(c => `[${fmtTime(c.timestamp)}] ${c.text}`).join('\n\n')
+    || '(no transcript yet)';
+  const sysPrompt = S.cfg.chatPmt.replace('{fullTranscript}', transcript);
+
+  // Build history (last 12 turns for context)
+  const history = S.chat.slice(-12).map(m => ({ role: m.role, content: m.content }));
+  const msgs = [
+    { role: 'system', content: sysPrompt },
+    ...history,
+    { role: 'user', content: apiPrompt },
+  ];
+
+  const streamEl = createStreamEl();
+  try {
+    setApiStat('streaming…','yellow');
+    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${S.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: S.cfg.llm, max_tokens: 1024, temperature: 0.45, stream: true, messages: msgs }),
+    });
+    if (!r.ok) { const e = await r.json().catch(()=>{}); throw new Error(e?.error?.message || `HTTP ${r.status}`); }
+
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let full = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      for (const line of dec.decode(value, { stream: true }).split('\n')) {
+        if (!line.startsWith('data: ')) continue;
+        const d = line.slice(6).trim();
+        if (d === '[DONE]') break;
+        try { full += JSON.parse(d).choices?.[0]?.delta?.content || ''; } catch {}
+      }
+      streamEl.querySelector('.cbubble').innerHTML = md(full) + '<span style="opacity:.4">▌</span>';
+      g('chatBody').scrollTop = g('chatBody').scrollHeight;
+    }
+    streamEl.querySelector('.cbubble').innerHTML = md(full);
+    streamEl.querySelector('.crole').textContent = `Assistant · ${fmtTime(ts)}`;
+    S.chat.push({ timestamp: ts, role: 'assistant', content: full });
+    setApiStat('idle','green');
+  } catch(e) {
+    streamEl.querySelector('.cbubble').textContent = 'Error: ' + e.message;
+    toast('Chat error: ' + e.message, 'error');
+    setApiStat('error','red');
+  }
+  g('chatBody').scrollTop = g('chatBody').scrollHeight;
+  S.chatBusy = false;
+  g('chatSend').disabled = false;
+}
+
+function addChatMsg({ timestamp, role, content, src }) {
+  S.chat.push({ timestamp, role, content, src });
+  remove('cEmpty');
+  const div = el('div', `cmsg ${role}`);
+  const time = fmtTime(timestamp);
+  div.innerHTML = `
+    ${src ? `<div class="csrc">↩ ${esc(src.slice(0,80))}</div>` : ''}
+    <div class="crole">${role === 'user' ? 'You' : 'Assistant'} · ${time}</div>
+    <div class="cbubble">${role === 'user' ? esc(content) : md(content)}</div>`;
+  g('chatBody').appendChild(div);
+  g('chatBody').scrollTop = g('chatBody').scrollHeight;
+}
+
+function createStreamEl() {
+  remove('cEmpty');
+  const div = el('div','cmsg assistant');
+  div.innerHTML = `<div class="crole">Assistant</div><div class="cbubble"><div class="typing"><span></span><span></span><span></span></div></div>`;
+  g('chatBody').appendChild(div);
+  g('chatBody').scrollTop = g('chatBody').scrollHeight;
+  return div;
+}
+
+// ═══════════════════════════════════════════════
+// TRANSCRIPT UI
+// ═══════════════════════════════════════════════
+function appendTranscript(text) {
+  const ts = new Date().toISOString();
+  S.transcript.push({ timestamp: ts, text });
+  remove('tEmpty');
+  const div = el('div','t-chunk');
+  div.innerHTML = `<div class="t-meta">${fmtTime(ts)} · chunk ${S.transcript.length}</div><div class="t-text">${esc(text)}</div>`;
+  g('transcriptBody').appendChild(div);
+  g('transcriptBody').scrollTop = g('transcriptBody').scrollHeight;
+  g('chunksStat').textContent = `Chunks: ${S.transcript.length}`;
+}
+
+// ═══════════════════════════════════════════════
+// EXPORT
+// ═══════════════════════════════════════════════
+g('exportBtn').onclick = () => {
+  if (!S.transcript.length && !S.chat.length) { toast('Nothing to export yet', 'error'); return; }
+  const data = {
+    exportedAt: new Date().toISOString(),
+    sessionStartedAt: S.sesStart ? new Date(S.sesStart).toISOString() : null,
+    transcript: S.transcript,
+    suggestionBatches: S.batches,
+    chat: S.chat,
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `twinmind-${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('Session exported ✓', 'success');
+};
+
+// ═══════════════════════════════════════════════
+// TIMERS + STATUS
+// ═══════════════════════════════════════════════
+function tickTimer() {
+  if (!S.sesStart) return;
+  const s = Math.floor((Date.now() - S.sesStart) / 1000);
+  const m = String(Math.floor(s/60)).padStart(2,'0');
+  const sec = String(s%60).padStart(2,'0');
+  g('sesTimer').textContent = `${m}:${sec}`;
+}
+
+function setApiStat(txt, color) {
+  const cls = { green:'dgreen', yellow:'dyellow', red:'dred', gray:'dg' };
+  g('apiDot').className = 'sdot ' + (cls[color]||'dg');
+  g('apiStat').textContent = 'API: ' + txt;
+}
+
+function updateApiStatus() {
+  setApiStat(S.apiKey ? 'key set' : 'no key', S.apiKey ? 'green' : 'red');
+}
+
+// ═══════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════
+function g(id) { return document.getElementById(id); }
+function el(tag, cls='') { const e=document.createElement(tag); if(cls) e.className=cls; return e; }
+function remove(id) { g(id)?.remove(); }
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmtTime(iso) { return new Date(iso).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+
+function md(text) {
+  let h = esc(text);
+  h = h.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  h = h.replace(/\*([^*]+?)\*/g, '<em>$1</em>');
+  h = h.replace(/`([^`]+)`/g, '<code>$1</code>');
+  h = h.replace(/^#{3} (.+)$/gm, '<h4>$1</h4>');
+  h = h.replace(/^#{2} (.+)$/gm, '<h3>$1</h3>');
+  h = h.replace(/^[-•*] (.+)$/gm, '<li>$1</li>');
+  h = h.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
+  h = h.replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`);
+  h = h.replace(/\n\n/g, '</p><p>');
+  h = h.replace(/\n/g, '<br>');
+  return '<p>' + h + '</p>';
+}
+
+function toast(msg, type='info') {
+  const d = el('div','toast ' + type);
+  d.innerHTML = `<span>${{'success':'✓','error':'✕','info':'ℹ'}[type]||'ℹ'}</span><span>${esc(msg)}</span>`;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 4000);
+}
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+loadSaved();
+updateApiStatus();
+if (!S.apiKey) {
+  openSettings();
+  toast('Welcome! Paste your Groq API key to start.','info');
+}
+</script>
+</body>
+</html>
